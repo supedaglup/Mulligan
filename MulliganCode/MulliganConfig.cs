@@ -3,11 +3,16 @@ using System.Collections.Generic;
 namespace Mulligan;
 
 /// <summary>
-/// Player-facing settings. Defaults are deliberately conservative: the mod does
-/// nothing at all until a button is pressed.
+/// Settings. Defaults are deliberately conservative: the mod does nothing at
+/// all until a button is pressed.
 ///
-/// These are surfaced through RitsuLib's settings page (see Entry.cs). The
-/// values live in a profile-scoped ModDataStore file so they survive updates.
+/// NOT YET PLAYER-FACING. These are plain static fields with compile-time
+/// defaults. Nothing registers them with RitsuLib's settings page and nothing
+/// loads or saves them, so a player cannot currently change any of them.
+/// Wiring that up is an open task -- see CLAUDE.md, "Known gaps".
+///
+/// RequireUnanimous below is likewise not read anywhere yet: unanimity is
+/// currently hardcoded in VoteSession.OnBallotReceived.
 /// </summary>
 internal static class MulliganConfig
 {
@@ -21,9 +26,13 @@ internal static class MulliganConfig
     public static double VoteTimeoutSeconds = 30.0;
 
     /// <summary>
-    /// Require unanimous agreement in co-op. Kept as a setting for honesty, but
-    /// changing it is not recommended and it is host-authoritative: whatever the
-    /// host has set is what the lobby uses, since the host tallies the vote.
+    /// Intended to require unanimous agreement in co-op.
+    ///
+    /// NOT WIRED UP. VoteSession always requires unanimity regardless of this
+    /// value. If you do implement it, note that it must be host-authoritative
+    /// -- the host tallies the vote, so only the host's value can decide -- and
+    /// that anything less than unanimous means a player can be dragged into a
+    /// retry they refused, which is the failure this mod exists to prevent.
     /// </summary>
     public static bool RequireUnanimous = true;
 
