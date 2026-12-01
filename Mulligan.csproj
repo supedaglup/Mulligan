@@ -1,0 +1,72 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A plain class library. Mulligan ships no assets, so it needs no Godot
+       project, no .pck and no MegaDot install -- just the .NET SDK and three
+       DLLs taken from your Slay the Spire 2 folder. -->
+
+  <PropertyGroup>
+    <!-- Must match what the game's assemblies target. If you get assembly
+         version warnings, try net9.0. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Mulligan</AssemblyName>
+    <RootNamespace>Mulligan</RootNamespace>
+    <Version>0.1.0</Version>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- The game already has every dependency loaded; shipping copies of them
+         into the mods folder causes assembly conflicts. -->
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!-- Fail early and legibly rather than with a wall of missing-reference errors. -->
+  <Target Name="MulliganCheckPaths" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(Sts2Path)' == ''"
+           Text="Could not find your Slay the Spire 2 install. Open Directory.Build.props, uncomment the Sts2Path line, and set it to the folder that contains SlayTheSpire2.exe." />
+    <Error Condition="!Exists('$(Sts2Path)\sts2.dll')"
+           Text="Sts2Path is '$(Sts2Path)' but sts2.dll is not in it. Point Sts2Path at the folder that contains SlayTheSpire2.exe." />
+  </Target>
+
+  <!-- References straight out of the game install. Private=false keeps them out
+       of our output: the game supplies them at runtime. -->
+  <ItemGroup>
+    <Reference Include="sts2">
+      <HintPath>$(Sts2Path)\sts2.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="GodotSharp">
+      <HintPath>$(Sts2Path)\GodotSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(Sts2Path)\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="STS2.RitsuLib" Version="*" />
+  </ItemGroup>
+
+  <!-- Optional: compile-time access to the game's private members instead of
+       reflection. Off by default, because GameBridge.cs uses reflection on
+       purpose so that a game update degrades the mod rather than breaking it. -->
+  <ItemGroup Condition="'$(MulliganPublicizeSts2)' == 'True'">
+    <PackageReference Include="Krafs.Publicizer" Version="2.2.1" PrivateAssets="all" />
+    <Publicize Include="sts2" />
+  </ItemGroup>
+
+  <!-- Build = deploy, so pressing Build in VS Code is the entire workflow. -->
+  <Target Name="MulliganDeploy" AfterTargets="Build" Condition="'$(Sts2Path)' != ''">
+    <PropertyGroup>
+      <MulliganModDir>$(Sts2Path)\mods\Mulligan</MulliganModDir>
+    </PropertyGroup>
+    <MakeDir Directories="$(MulliganModDir)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(MulliganModDir)" ContinueOnError="true" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\Mulligan.json" DestinationFolder="$(MulliganModDir)" ContinueOnError="true" />
+    <Message Importance="high" Text="Mulligan deployed to $(MulliganModDir)" />
+  </Target>
+
+</Project>

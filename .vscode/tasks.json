@@ -1,0 +1,27 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build Mulligan",
+      "detail": "Compiles the mod and copies it into the game's mods folder.",
+      "command": "dotnet",
+      "type": "process",
+      "args": [
+        "build",
+        "${workspaceFolder}/Mulligan.csproj",
+        "/property:GenerateFullPaths=true",
+        "/consoleloggerparameters:NoSummary"
+      ],
+      "problemMatcher": "$msCompile",
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "silent", "clear": true }
+    },
+    {
+      "label": "Clean Mulligan",
+      "command": "dotnet",
+      "type": "process",
+      "args": ["clean", "${workspaceFolder}/Mulligan.csproj"],
+      "problemMatcher": "$msCompile"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+<Project>
+
+  <!-- Best-effort automatic discovery of the Slay the Spire 2 install folder.
+       Checked in order; the first folder that actually contains
+       SlayTheSpire2.exe wins. Add your own path at the top of the list if
+       your library lives somewhere unusual. -->
+
+  <PropertyGroup>
+    <_Sts2Candidate1>C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2</_Sts2Candidate1>
+    <_Sts2Candidate2>C:\Program Files\Steam\steamapps\common\Slay the Spire 2</_Sts2Candidate2>
+    <_Sts2Candidate3>D:\Steam\steamapps\common\Slay the Spire 2</_Sts2Candidate3>
+    <_Sts2Candidate4>D:\SteamLibrary\steamapps\common\Slay the Spire 2</_Sts2Candidate4>
+    <_Sts2Candidate5>E:\SteamLibrary\steamapps\common\Slay the Spire 2</_Sts2Candidate5>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Sts2Path Condition="'$(Sts2Path)' == '' And Exists('$(_Sts2Candidate1)\SlayTheSpire2.exe')">$(_Sts2Candidate1)</Sts2Path>
+    <Sts2Path Condition="'$(Sts2Path)' == '' And Exists('$(_Sts2Candidate2)\SlayTheSpire2.exe')">$(_Sts2Candidate2)</Sts2Path>
+    <Sts2Path Condition="'$(Sts2Path)' == '' And Exists('$(_Sts2Candidate3)\SlayTheSpire2.exe')">$(_Sts2Candidate3)</Sts2Path>
+    <Sts2Path Condition="'$(Sts2Path)' == '' And Exists('$(_Sts2Candidate4)\SlayTheSpire2.exe')">$(_Sts2Candidate4)</Sts2Path>
+    <Sts2Path Condition="'$(Sts2Path)' == '' And Exists('$(_Sts2Candidate5)\SlayTheSpire2.exe')">$(_Sts2Candidate5)</Sts2Path>
+  </PropertyGroup>
+
+</Project>

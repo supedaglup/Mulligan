@@ -1,0 +1,27 @@
+<Project>
+
+  <!-- =====================================================================
+       THE ONLY LINE YOU MIGHT NEED TO EDIT
+       =====================================================================
+
+       Sts2Path is your Slay the Spire 2 install folder: the one containing
+       SlayTheSpire2.exe and the mods folder.
+
+       Leave it commented out and the build will try to find your Steam
+       install by itself. Uncomment and set it if the build says it cannot.
+       No quotes. Backslashes.
+  -->
+
+  <PropertyGroup>
+    <!-- <Sts2Path>C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2</Sts2Path> -->
+  </PropertyGroup>
+
+  <!-- Set to True for compile-time access to the game's private members.
+       Not needed: Mulligan uses reflection on purpose. -->
+  <PropertyGroup>
+    <MulliganPublicizeSts2>False</MulliganPublicizeSts2>
+  </PropertyGroup>
+
+  <Import Project="Sts2PathDiscovery.props" Condition="'$(Sts2Path)' == ''" />
+
+</Project>
