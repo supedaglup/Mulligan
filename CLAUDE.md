@@ -20,14 +20,15 @@ Windows 10, VS Code, **beginner, and does not want terminal steps.** So:
 
 ## State of play
 
-**This code has never been compiled or run against the game.** It was written
-against community API documentation, not a decompiled `sts2.dll`.
+Solo works and has been tested in game on v0.114.0 with RitsuLib 0.6.16: Save
+Scum, Mulligan, and the greyed-out buttons outside a fight. **Co-op has never
+been run.** It is written against the decompiled game (`GameBridge.Coop.cs`).
 
-Expect the first build to fail in the three files that talk to RitsuLib —
-`Net/VoteTransport.cs`, `MulliganStore.cs`, `Lifecycle.cs` — because the
-namespace (`STS2RitsuLib`) and the Sidecar descriptor shape are guesses. Those
-compile errors are the fastest route to the real API. Fix them from what the
-compiler says, not from what the comments assume.
+Save Scum always returns to the original fight, even after a Mulligan. That is
+deliberate: do not save the run after a re-roll.
+
+Do not add Node subclasses. Without the Godot SDK their overrides are never
+called; hold stock nodes and tick from `MulliganRunner`.
 
 ## Layout
 
@@ -36,17 +37,18 @@ Mulligan.json            manifest (id, deps, affects_gameplay: true)
 Mulligan.csproj          plain class library; references sts2.dll from the game install
 Directory.Build.props    Sts2Path lives here — the one path to edit
 MulliganCode/
-  Entry.cs               entry point; several candidate contracts + module initializer
+  Entry.cs               [ModInitializer] entry point + module initializer
   Bootstrap.cs           startup order
   GameBridge.cs          >>> ALL game-internal reflection lives here <<<
   GameBridge.Players.cs  co-op roster resolution
+  GameBridge.Coop.cs     re-hosting, rejoining and readying up
   Reflect.cs             tolerant reflection helpers
   RetryPolicy.cs         the single gate on whether a retry is allowed now
   RetryCoordinator.cs    phase machine: fade, Save and Quit, reload, fade back
   ReseedService.cs       the RNG re-roll
   MulliganStore.cs       remembers an approved retry across the reload
   Lifecycle.cs           where the re-roll is applied, via RitsuLib lifecycle events
-  MulliganRunner.cs      the one Node added to the scene tree; drives the clocks
+  MulliganRunner.cs      drives the clocks off SceneTree.ProcessFrame (not a Node)
   MulliganConfig.cs      settings — currently code-only, see Known gaps
   Net/VoteProtocol.cs    six message types + hand-rolled wire format
   Net/VoteSession.cs     the consensus state machine
@@ -126,18 +128,16 @@ silently corrupts runs.
 `Mulligan.dll` + `Mulligan.json` into `<game>\mods\Mulligan\`, so build is also
 deploy. Then launch via **Play with Mods**.
 
-Two likely first-build stumbles:
+A likely first-build stumble:
 
 - *Cannot find the game folder* → uncomment `Sts2Path` in
   `Directory.Build.props`. No quotes, backslashes.
-- *Assembly version complaints* → change `net8.0` to `net9.0` in
-  `Mulligan.csproj`. Which one `sts2.dll` targets is unconfirmed.
 
 Needs the .NET SDK 9 and a Workshop subscription to RitsuLib.
 
 ## Known gaps
 
-Beyond the 15-row verification worksheet in `README.md`:
+Beyond re-checking `docs/VERIFICATION.md` after game updates:
 
 - **No settings UI.** `MulliganConfig` is plain static fields. Nothing registers
   them with RitsuLib's settings page and nothing loads or saves them, so players

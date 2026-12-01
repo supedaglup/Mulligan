@@ -61,6 +61,7 @@ internal sealed class MulliganRunner
 
         try
         {
+            VoteTransport.Pump();
             _session.Tick(delta);
             _fade.Tick(delta);
             _prompt.Tick();

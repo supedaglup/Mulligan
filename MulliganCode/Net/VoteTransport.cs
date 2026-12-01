@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
@@ -27,6 +28,7 @@ internal static class VoteTransport
     private const string ModuleId = "Mulligan";
 
     private static readonly List<IDisposable> _subscriptions = new();
+    private static readonly ConcurrentQueue<Action> _inbox = new();
     private static bool _ready;
 
     public static bool Available => _ready;
@@ -130,12 +132,25 @@ internal static class VoteTransport
         if (descriptor == null) return;
         try
         {
-            var sub = RitsuLibSidecarTypedMessageRegistry.Subscribe(descriptor, handler);
+            // RitsuLib does not promise which thread a handler runs on, and ours
+            // touch the UI, so queue here and let the runner drain it per frame.
+            var sub = RitsuLibSidecarTypedMessageRegistry.Subscribe(
+                descriptor, ctx => _inbox.Enqueue(() => handler(ctx)));
             if (sub != null) _subscriptions.Add(sub);
         }
         catch (Exception ex)
         {
             Log.Warn($"Subscribing to {typeof(T).Name} failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>Deliver queued messages. Call once per frame on the main thread.</summary>
+    public static void Pump()
+    {
+        while (_inbox.TryDequeue(out var deliver))
+        {
+            try { deliver(); }
+            catch (Exception ex) { Log.Warn($"Handling a vote message failed: {ex.Message}"); }
         }
     }
 

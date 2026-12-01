@@ -14,8 +14,17 @@ retry happens only if **every** player agrees.
 
 ---
 
+## Status
 
-### The co-op vote
+Early test build for game **v0.114.0**. Solo retries have been tested. Co-op
+retries are written but **not yet tested**, so use a run you do not mind losing.
+
+## Install
+
+See [docs/INSTALL.md](docs/INSTALL.md). You need
+RitsuLib from the Steam Workshop, and in co-op every player needs the same files.
+
+## The co-op vote
 
 The host is the only authority.  Clients propose and answer.
 
@@ -25,7 +34,7 @@ consent, and they never see a prompt asking if they meant it.
 
 ---
 
-## Prerequisites
+## Building from source
 
 1. **.NET SDK 9** — download the Windows x64 installer from
    <https://dotnet.microsoft.com/download/dotnet/9.0> and run it. Restart VS Code
@@ -37,12 +46,13 @@ consent, and they never see a prompt asking if they meant it.
    runtime, and so will everyone you play co-op with.
 4. **Slay the Spire 2**, obviously. Launch it once with **Play with Mods** so the
    `mods` folder exists.
-5. **ILSpy** (for the verification pass) — <https://github.com/icsharpcode/ILSpy>.
-   Grab the self-contained zip from Releases and unzip it; no installer needed.
+5. **ILSpy**, only for re-checking the mod after a game update: see
+   [docs/VERIFICATION.md](docs/VERIFICATION.md). Get it from
+   <https://github.com/icsharpcode/ILSpy>.
 
 ---
 
-## Building
+### Build
 
 1. Open this folder in VS Code (**File → Open Folder**).
 2. Press **Ctrl+Shift+B**.
@@ -61,46 +71,15 @@ Then launch via **Play with Mods** and enable Mulligan in the mod list.
 
 ---
 
-## Verification worksheet
-
-This is the remaining work. Open `<game>\sts2.dll` in ILSpy and confirm each row.
-Every lookup takes a **list** of candidate names and tries them in order, so
-**add** the correct name, don't replace the list — players on older branches
-still need the old ones.
-
-| # | Where | Confirm | Search ILSpy for |
-| --- | --- | --- | --- |
-| 1 | `GameBridge.Probe` | The run singleton type and its `Instance` member | `RunManager` |
-| 2 | `GameBridge.Probe` | The RNG stream enum and its members | `RunRngType` |
-| 3 | `GameBridge.Probe` | The `Rng` wrapper type | `Rng` |
-| 4 | `GameBridge.ResolveRngRollMethod` | The method that consumes exactly one roll | methods on `Rng` |
-| 5 | `GameBridge.RunState` | How to reach live run state off `RunManager` | `RunState`, `CurrentRun` |
-| 6 | `GameBridge.FindRngStream` | Whether streams are a dictionary, an array, or named fields | usages of `RunRngType` |
-| 7 | `GameBridge.CurrentRoomKey` | Members for seed, act index, current node | `Seed`, `CurrentActIndex` |
-| 8 | `GameBridge.PlayerNetIds` | The co-op player collection and each player's net id | `Players` on run state |
-| 9 | `GameBridge.SaveAndQuitToMenu` | What the pause menu's Save and Quit calls | `SaveAndQuit` |
-| 10 | `GameBridge.ContinueSingleplayerRun` | What the main menu's Continue calls | `ContinueRun`, `LoadRun` |
-| 11 | `GameBridge.HostLoadFromSave` | Re-hosting a co-op save | `StartRunLobby`, `BeginRunLocally` |
-| 12 | `GameBridge.RejoinHost` | Joining a host by net id | `JoinLobby` |
-| 13 | `PauseMenuPatch.Install` | The pause menu type and its open/`_Ready` hook | `PauseMenu` |
-| 14 | `VoteTransport` | RitsuLib's Sidecar type names and whether descriptors use init properties or a constructor | the `STS2.RitsuLib` package |
-| 15 | `Entry` | How the loader actually enters a mod DLL | another working mod's entry class |
-
-Rows 1–4 and 13 gate the headline features. Rows 11–12 gate co-op only. Row 15
-gates everything, so confirm it first — check how an existing DLL-only Workshop
-mod exposes its entry point.
-
-Run the game with the mod enabled and read the log for lines starting
-`MULLIGAN|`. The startup line lists exactly which capabilities failed to resolve,
-which turns this table into a checklist rather than a guessing game.
-
----
-
 ## Known limitations
 
 - A Mulligan shifts per-run RNG streams, so it changes later combat randomness in
   the same run too, not just this fight.
-- Co-op retries pass through the lobby and take a few seconds.
+- Save Scum always returns to the original fight, even after a Mulligan. So does
+  quitting and continuing.
+- Only fights can be retried.
+- Co-op retries pass through the lobby and take a few seconds. Clients need to be
+  Steam friends with the host to rejoin.
 - Finished fights and resolved events cannot be undone — only the encounter you
   are currently in, same as the game's own reload.
 - The vote prompt identifies players by the last four digits of their net id.

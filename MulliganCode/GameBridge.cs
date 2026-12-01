@@ -364,11 +364,14 @@ internal static partial class GameBridge
     /// </summary>
     public static bool HasSaveToReturnTo()
     {
+        // Only the host owns a co-op save; a client has nothing to check.
+        var kind = NetKindNow();
+        if (kind == NetKind.Client) return true;
         if (Reflect.Get(RunManagerInstance, "ShouldSave") is false) return false;
-        if (IsMultiplayer()) return true;
 
         var type = Reflect.FindType("MegaCrit.Sts2.Core.Saves.SaveManager", "SaveManager");
-        return Reflect.Get(Reflect.Get(null, "Instance", type), "HasRunSave") is not false;
+        var saves = Reflect.Get(null, "Instance", type);
+        return Reflect.Get(saves, kind == NetKind.Host ? "HasMultiplayerRunSave" : "HasRunSave") is not false;
     }
 
     private static void LogIfFaulted(object? task, string what)
@@ -454,6 +457,8 @@ internal static partial class GameBridge
     /// </summary>
     public static bool HostLoadFromSave()
     {
+        if (HostLoadFromMenu()) return true;
+
         var lobbyType = Reflect.FindType("StartRunLobby", "MultiplayerLobby", "LobbyManager");
         var lobby = Reflect.Get(null, "Instance", lobbyType);
 
@@ -467,6 +472,8 @@ internal static partial class GameBridge
     /// <summary>Client side of the co-op retry: rejoin the host we were just with.</summary>
     public static bool RejoinHost(ulong hostNetId)
     {
+        if (RejoinFromMenu(hostNetId)) return true;
+
         var lobbyType = Reflect.FindType("StartRunLobby", "MultiplayerLobby", "LobbyManager");
         var lobby = Reflect.Get(null, "Instance", lobbyType);
         var join = Reflect.FindMethod(lobbyType, 1, "JoinLobby", "Join", "JoinHost");

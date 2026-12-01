@@ -19,6 +19,9 @@
          into the mods folder causes assembly conflicts. -->
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Keep the build machine's folder names out of the DLL players download. -->
+    <PathMap>$(MSBuildProjectDirectory)=/_/Mulligan</PathMap>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
   </PropertyGroup>
 
   <!-- The managed DLLs sit in a data folder beside the exe, not next to it. -->

@@ -44,7 +44,14 @@ internal sealed class RetryCoordinator
     private const double LeaveTimeoutSeconds = 20.0;
     private const double MenuSettleSeconds = 0.25;
     private const double RejoinTimeoutSeconds = 45.0;
+    private const double CoopRejoinTimeoutSeconds = 90.0;
     private const double ClientRetryIntervalSeconds = 1.5;
+
+    /// <summary>
+    /// The host leaves after the clients do. If it left first they would be
+    /// thrown out with a connection error while leaving by themselves.
+    /// </summary>
+    private const double HostLeaveDelaySeconds = 2.5;
 
     private readonly FadeOverlay _fade;
 
@@ -104,7 +111,10 @@ internal sealed class RetryCoordinator
         switch (_phase)
         {
             case RetryPhase.FadingOut:
-                if (_fade.IsOpaque) LeaveRun();
+                if (_fade.IsOpaque)
+                {
+                    if (!_wasHost || _phaseElapsed >= HostLeaveDelaySeconds) LeaveRun();
+                }
                 else if (_phaseElapsed > FadeTimeoutSeconds) Fail("the screen did not fade out");
                 break;
 
@@ -129,20 +139,21 @@ internal sealed class RetryCoordinator
 
                 // Clients cannot rejoin until the host has finished re-hosting,
                 // so they keep trying rather than failing on the first attempt.
-                if (_wasMultiplayer && !_wasHost)
+                if (_wasMultiplayer && !GameBridge.IsInRun())
                 {
                     _nextClientAttempt -= delta;
                     if (_nextClientAttempt <= 0)
                     {
                         _nextClientAttempt = ClientRetryIntervalSeconds;
-                        Log.Debug("attempting to rejoin the host");
-                        GameBridge.RejoinHost(_hostNetId);
+                        if (!_wasHost) GameBridge.RejoinHost(_hostNetId);
+                        GameBridge.ReadyUpIfPossible(_wasHost);
                     }
                 }
 
-                if (_phaseElapsed > RejoinTimeoutSeconds)
+                if (_phaseElapsed > (_wasMultiplayer ? CoopRejoinTimeoutSeconds : RejoinTimeoutSeconds))
                     Fail(_wasMultiplayer && !_wasHost
                         ? "could not rejoin the host in time"
+                        : _wasMultiplayer ? "not everyone rejoined in time"
                         : "the run did not reload");
                 break;
 
@@ -166,6 +177,9 @@ internal sealed class RetryCoordinator
 
     private void BeginReload()
     {
+        GameBridge.ResetCoopReload();
+        _nextClientAttempt = ClientRetryIntervalSeconds;
+
         if (!_wasMultiplayer)
         {
             if (!GameBridge.ContinueSingleplayerRun())
@@ -185,7 +199,6 @@ internal sealed class RetryCoordinator
         else
         {
             // First attempt now; Tick retries on an interval.
-            _nextClientAttempt = ClientRetryIntervalSeconds;
             GameBridge.RejoinHost(_hostNetId);
         }
 
@@ -215,7 +228,7 @@ internal sealed class RetryCoordinator
         Log.Error($"Retry failed: {reason}.");
         MulliganStore.ClearPending();
 
-        Toasts.Show(Loc.T("mulligan.failed", reason));
+        Toasts.Show(Loc.T(_wasMultiplayer ? "mulligan.failed.coop" : "mulligan.failed", reason));
 
         // Never leave the screen black.
         _fade.FadeIn(MulliganConfig.FadeSeconds);
