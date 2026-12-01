@@ -1,34 +1,34 @@
 using System;
 using System.Runtime.CompilerServices;
+using MegaCrit.Sts2.Core.Modding;
 
 namespace Mulligan;
 
 /// <summary>
 /// The mod's entry point.
 ///
-/// The community convention, and what RitsuLib's own documentation assumes
-/// ("subscribe in Entry.Init"), is a type called Entry with a static Init that
-/// the game's mod loader calls after the assembly is loaded.
+/// Confirmed on game v0.114.0: ModManager looks for classes carrying
+/// [ModInitializer("MethodName")] and calls that static method once the assembly
+/// is loaded. Without the attribute it only runs Harmony.PatchAll, which finds
+/// nothing here, so none of our code executes.
 ///
-/// Because that contract is convention rather than documented API, a module
-/// initialiser is included as a second route: if the loader only loads the
-/// assembly without calling anything, the initialiser still fires the moment
-/// any of our code is touched. <see cref="Bootstrap"/> is idempotent, so
-/// whichever path runs first wins and the other is a no-op.
+/// The module initialiser stays as a second route: it fires the moment any of
+/// our code is touched. <see cref="Bootstrap"/> is idempotent, so whichever path
+/// runs first wins and the other is a no-op.
 /// </summary>
+[ModInitializer(nameof(Initialize))]
 public static class Entry
 {
     public const string ModId = "Mulligan";
 
-    /// <summary>Called by the mod loader.</summary>
     public static void Init()
     {
         Bootstrap.Start("Entry.Init");
     }
 
-    /// <summary>Some loaders look for a parameterless Load or Initialize instead.</summary>
     public static void Load() => Init();
 
+    /// <summary>Called by the game's mod loader, via the attribute above.</summary>
     public static void Initialize() => Init();
 
     [ModuleInitializer]

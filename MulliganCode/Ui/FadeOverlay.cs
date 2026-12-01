@@ -10,9 +10,14 @@ namespace Mulligan.Ui;
 /// game's own UI. While clear it ignores the mouse entirely, so it can live in
 /// the tree permanently without ever intercepting a click.
 /// </summary>
-internal sealed partial class FadeOverlay : CanvasLayer
+/// <remarks>
+/// A plain class holding nodes, not a Node subclass: see <see cref="MulliganRunner"/>.
+/// </remarks>
+internal sealed class FadeOverlay
 {
-    private ColorRect _rect = null!;
+    public CanvasLayer Layer { get; }
+
+    private readonly ColorRect _rect;
     private double _alpha;
     private double _target;
     private double _perSecond;
@@ -20,12 +25,17 @@ internal sealed partial class FadeOverlay : CanvasLayer
     public bool IsOpaque => _alpha >= 0.999;
     public bool IsClear  => _alpha <= 0.001;
 
-    public override void _Ready()
+    public FadeOverlay()
     {
-        // Well above the game's HUD; the pause menu itself is far below this.
-        Layer = 512;
-        // Keep covering the screen while the game is paused.
-        ProcessMode = ProcessModeEnum.Always;
+        Layer = new CanvasLayer
+        {
+            Name = "MulliganFade",
+            // Well above the game's HUD; the pause menu itself is far below this.
+            Layer = 512,
+            // Keep covering the screen while the game is paused.
+            ProcessMode = Node.ProcessModeEnum.Always,
+            Visible = false,
+        };
 
         _rect = new ColorRect
         {
@@ -33,9 +43,7 @@ internal sealed partial class FadeOverlay : CanvasLayer
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         _rect.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        AddChild(_rect);
-
-        Visible = false;
+        Layer.AddChild(_rect);
     }
 
     public void FadeOut(double seconds) => To(1.0, seconds);
@@ -46,10 +54,12 @@ internal sealed partial class FadeOverlay : CanvasLayer
     {
         _target = Math.Clamp(target, 0, 1);
         _perSecond = seconds <= 0.001 ? 1000.0 : 1.0 / seconds;
-        Visible = true;
+        Layer.Visible = true;
+        // While going dark, swallow clicks so nothing underneath can be pressed.
+        _rect.MouseFilter = _target > 0 ? Control.MouseFilterEnum.Stop : Control.MouseFilterEnum.Ignore;
     }
 
-    public override void _Process(double delta)
+    public void Tick(double delta)
     {
         if (Math.Abs(_alpha - _target) < 0.0005)
         {
@@ -59,7 +69,7 @@ internal sealed partial class FadeOverlay : CanvasLayer
                 Paint();
             }
             // Drop out of the way entirely once fully clear.
-            if (IsClear && Visible) Visible = false;
+            if (IsClear && Layer.Visible) Layer.Visible = false;
             return;
         }
 
@@ -73,7 +83,7 @@ internal sealed partial class FadeOverlay : CanvasLayer
 
     private void Paint()
     {
-        if (_rect != null) _rect.Color = new Color(0, 0, 0, (float)_alpha);
+        _rect.Color = new Color(0, 0, 0, (float)_alpha);
     }
 
     /// <summary>Clear instantly, e.g. if a run ends mid-transition.</summary>
@@ -82,6 +92,7 @@ internal sealed partial class FadeOverlay : CanvasLayer
         _alpha = 0;
         _target = 0;
         Paint();
-        Visible = false;
+        _rect.MouseFilter = Control.MouseFilterEnum.Ignore;
+        Layer.Visible = false;
     }
 }

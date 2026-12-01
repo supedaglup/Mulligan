@@ -69,6 +69,8 @@ internal static class Bootstrap
     /// </summary>
     private static void OnButtonPressed(RetryKind kind)
     {
+        TryAttachRunner();
+
         var allowed = kind == RetryKind.Mulligan
             ? RetryPolicy.CanMulliganNow(out var why)
             : RetryPolicy.CanRetryNow(out why);
@@ -99,9 +101,7 @@ internal static class Bootstrap
 
         try
         {
-            var runner = new MulliganRunner(Session);
-            // Deferred so we never mutate the tree while it is being built.
-            root.CallDeferred(Node.MethodName.AddChild, runner);
+            new MulliganRunner(Session).Attach(tree!);
             _runnerAttached = true;
             Log.Info("Runner attached.");
         }

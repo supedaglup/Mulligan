@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
-// VERIFY: RitsuLib's types live in the STS2RitsuLib namespace (its lifecycle
-// contracts are in STS2RitsuLib/*LifecycleContracts.cs). If your package version
-// namespaces the Sidecar types differently, this one using-directive is the only
-// line that needs to change.
-using STS2RitsuLib;
+// Confirmed in RitsuLib 0.6.16.
+using STS2RitsuLib.Networking.Sidecar;
 
 namespace Mulligan.Net;
 
@@ -35,9 +33,7 @@ internal static class VoteTransport
 
     // ------------------------------------------------------------- descriptors
     //
-    // VERIFY: these six descriptor constructions assume init-style properties.
-    // If your RitsuLib version exposes a positional constructor instead, adjust
-    // these six blocks and nothing else in the mod needs to change.
+    // RitsuLib 0.6.16: a positional record; Deserialize receives a span.
 
     private static RitsuLibSidecarMessageDescriptor<RetryProposal>? _proposal;
     private static RitsuLibSidecarMessageDescriptor<VoteOpened>? _opened;
@@ -52,59 +48,35 @@ internal static class VoteTransport
 
         try
         {
-            _proposal = new RitsuLibSidecarMessageDescriptor<RetryProposal>
-            {
-                ModuleId    = ModuleId,
-                MessageKey  = "retry_proposal",
-                Serialize   = Wire.Pack,
-                Deserialize = Wire.UnpackProposal,
-                Delivery    = RitsuLibSidecarDeliverySemantics.StableSync,
-            };
+            _proposal = new RitsuLibSidecarMessageDescriptor<RetryProposal>(
+                ModuleId, "retry_proposal",
+                Wire.Pack, bytes => Wire.UnpackProposal(bytes.ToArray()),
+                RitsuLibSidecarDeliverySemantics.StableSync);
 
-            _opened = new RitsuLibSidecarMessageDescriptor<VoteOpened>
-            {
-                ModuleId    = ModuleId,
-                MessageKey  = "vote_opened",
-                Serialize   = Wire.Pack,
-                Deserialize = Wire.UnpackOpened,
-                Delivery    = RitsuLibSidecarDeliverySemantics.StableSync,
-            };
+            _opened = new RitsuLibSidecarMessageDescriptor<VoteOpened>(
+                ModuleId, "vote_opened",
+                Wire.Pack, bytes => Wire.UnpackOpened(bytes.ToArray()),
+                RitsuLibSidecarDeliverySemantics.StableSync);
 
-            _ballot = new RitsuLibSidecarMessageDescriptor<Ballot>
-            {
-                ModuleId    = ModuleId,
-                MessageKey  = "ballot",
-                Serialize   = Wire.Pack,
-                Deserialize = Wire.UnpackBallot,
-                Delivery    = RitsuLibSidecarDeliverySemantics.StableSync,
-            };
+            _ballot = new RitsuLibSidecarMessageDescriptor<Ballot>(
+                ModuleId, "ballot",
+                Wire.Pack, bytes => Wire.UnpackBallot(bytes.ToArray()),
+                RitsuLibSidecarDeliverySemantics.StableSync);
 
-            _tally = new RitsuLibSidecarMessageDescriptor<VoteTally>
-            {
-                ModuleId    = ModuleId,
-                MessageKey  = "vote_tally",
-                Serialize   = Wire.Pack,
-                Deserialize = Wire.UnpackTally,
-                Delivery    = RitsuLibSidecarDeliverySemantics.BestEffort,
-            };
+            _tally = new RitsuLibSidecarMessageDescriptor<VoteTally>(
+                ModuleId, "vote_tally",
+                Wire.Pack, bytes => Wire.UnpackTally(bytes.ToArray()),
+                RitsuLibSidecarDeliverySemantics.BestEffort);
 
-            _commit = new RitsuLibSidecarMessageDescriptor<VoteCommit>
-            {
-                ModuleId    = ModuleId,
-                MessageKey  = "vote_commit",
-                Serialize   = Wire.Pack,
-                Deserialize = Wire.UnpackCommit,
-                Delivery    = RitsuLibSidecarDeliverySemantics.StableSync,
-            };
+            _commit = new RitsuLibSidecarMessageDescriptor<VoteCommit>(
+                ModuleId, "vote_commit",
+                Wire.Pack, bytes => Wire.UnpackCommit(bytes.ToArray()),
+                RitsuLibSidecarDeliverySemantics.StableSync);
 
-            _closed = new RitsuLibSidecarMessageDescriptor<VoteClosed>
-            {
-                ModuleId    = ModuleId,
-                MessageKey  = "vote_closed",
-                Serialize   = Wire.Pack,
-                Deserialize = Wire.UnpackClosed,
-                Delivery    = RitsuLibSidecarDeliverySemantics.StableSync,
-            };
+            _closed = new RitsuLibSidecarMessageDescriptor<VoteClosed>(
+                ModuleId, "vote_closed",
+                Wire.Pack, bytes => Wire.UnpackClosed(bytes.ToArray()),
+                RitsuLibSidecarDeliverySemantics.StableSync);
 
             _ready = true;
             Log.Info("Vote transport registered on the Sidecar channel.");
@@ -191,7 +163,7 @@ internal static class VoteTransport
         if (!_ready || d == null) return;
         var svc = GameBridge.NetService;
         if (svc == null) return;
-        try { RitsuLibSidecarTypedMessageRegistry.SendToHost(svc, d, message); }
+        try { SendToHostCore(svc, d, message); }
         catch (Exception ex) { Log.Warn($"SendToHost({typeof(T).Name}) failed: {ex.Message}"); }
     }
 
@@ -200,7 +172,27 @@ internal static class VoteTransport
         if (!_ready || d == null) return;
         var svc = GameBridge.NetService;
         if (svc == null) return;
-        try { RitsuLibSidecarTypedMessageRegistry.Broadcast(svc, d, message); }
+        try { BroadcastCore(svc, d, message); }
         catch (Exception ex) { Log.Warn($"Broadcast({typeof(T).Name}) failed: {ex.Message}"); }
+    }
+
+    // RitsuLib's send methods take the game's own INetGameService type. These
+    // two are kept out of line so that, if a game update ever moves that type,
+    // the failure surfaces inside the try blocks above instead of escaping.
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void SendToHostCore<T>(object svc, RitsuLibSidecarMessageDescriptor<T> d, T message)
+    {
+        var sent = RitsuLibSidecarTypedMessageRegistry.SendToHost(
+            svc as MegaCrit.Sts2.Core.Multiplayer.Game.INetGameService, d, message);
+        if (!sent) Log.Warn($"SendToHost({typeof(T).Name}) was not accepted by the Sidecar channel.");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void BroadcastCore<T>(object svc, RitsuLibSidecarMessageDescriptor<T> d, T message)
+    {
+        var sent = RitsuLibSidecarTypedMessageRegistry.Broadcast(
+            svc as MegaCrit.Sts2.Core.Multiplayer.Game.INetGameService, d, message);
+        if (!sent) Log.Warn($"Broadcast({typeof(T).Name}) was not accepted by the Sidecar channel.");
     }
 }

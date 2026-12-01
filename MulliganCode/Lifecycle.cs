@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Mulligan.Net;
 
-// VERIFY: RitsuLib's lifecycle contracts live in the STS2RitsuLib namespace.
+// Confirmed in RitsuLib 0.6.16: lifecycle events live in STS2RitsuLib.
 using STS2RitsuLib;
 
 namespace Mulligan;

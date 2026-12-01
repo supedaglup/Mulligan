@@ -52,20 +52,23 @@ internal static partial class GameBridge
         Reflect.Invalidate();
         _missing.Clear();
 
-        // VERIFY: RunManager is the run-wide singleton. RitsuLib's own docs use
-        // RunManager.Instance.NetService, so this name is well established.
-        _runManagerType = Reflect.FindType("RunManager", "Sts2.RunManager");
+        // Confirmed v0.114.0. Full names come first: a bare name could match a
+        // same-named type in another mod.
+        _runManagerType = Reflect.FindType(
+            "MegaCrit.Sts2.Core.Runs.RunManager", "RunManager", "Sts2.RunManager");
         if (_runManagerType == null) _missing.Add("RunManager");
 
-        // VERIFY: the enum of named RNG streams. Documented values are UpFront,
+        // Confirmed v0.114.0: the enum of named RNG streams. Values are UpFront,
         // Shuffle, UnknownMapPoint, CombatCardGeneration, CombatPotionGeneration,
         // CombatCardSelection, CombatEnergyCosts, CombatTargets, MonsterAi,
         // Niche, CombatOrbs, TreasureRoomRelics.
-        _runRngEnumType = Reflect.FindType("RunRngType");
+        _runRngEnumType = Reflect.FindType(
+            "MegaCrit.Sts2.Core.Entities.Rngs.RunRngType", "RunRngType");
         if (_runRngEnumType == null) _missing.Add("RunRngType");
 
-        // VERIFY: the Rng wrapper around System.Random.
-        _rngType = Reflect.FindType("Rng", "Sts2.Rng");
+        // Confirmed v0.114.0: the Rng wrapper. Its one parameterless single-roll
+        // method is NextDouble().
+        _rngType = Reflect.FindType("MegaCrit.Sts2.Core.Random.Rng", "Rng", "Sts2.Rng");
         if (_rngType == null) _missing.Add("Rng");
         else ResolveRngRollMethod();
 
@@ -177,7 +180,8 @@ internal static partial class GameBridge
         var rm = RunManagerInstance;
         return Reflect.Get(rm, "RunState")
             ?? Reflect.Get(rm, "CurrentRun")
-            ?? Reflect.Get(rm, "Run");
+            ?? Reflect.Get(rm, "Run")
+            ?? Reflect.Get(rm, "State");   // v0.114.0 (private property)
     }
 
     public static bool IsInRun() => RunState() != null;
@@ -185,16 +189,20 @@ internal static partial class GameBridge
     /// <summary>
     /// A stable key for the room we are in, used so a stored re-roll applies to
     /// the encounter it was voted for and nothing else.
-    /// VERIFY: member names for seed, act index and current map node.
+    /// Confirmed v0.114.0: Rng.StringSeed, CurrentActIndex, CurrentMapCoord. The
+    /// coordinate is tried before any room id because it is written to the save:
+    /// room ids are handed out afresh on load, so they would not match.
     /// </summary>
     public static string CurrentRoomKey()
     {
         var run = RunState();
         if (run == null) return "no-run";
 
-        var seed = Reflect.Get(run, "Seed") ?? Reflect.Get(run, "RunSeed") ?? "s?";
+        var seed = Reflect.Get(run, "Seed") ?? Reflect.Get(run, "RunSeed")
+                ?? Reflect.Get(Reflect.Get(run, "Rng"), "StringSeed") ?? "s?";
         var act  = Reflect.Get(run, "CurrentActIndex") ?? Reflect.Get(run, "ActIndex") ?? "a?";
-        var node = Reflect.Get(run, "CurrentMapNodeId")
+        var node = Reflect.Get(run, "CurrentMapCoord")
+                ?? Reflect.Get(run, "CurrentMapNodeId")
                 ?? Reflect.Get(run, "CurrentRoomId")
                 ?? Reflect.Get(Reflect.Get(run, "CurrentRoom"), "Id")
                 ?? "n?";
@@ -219,7 +227,7 @@ internal static partial class GameBridge
         if (direct != null && _rngType.IsInstanceOfType(direct)) return direct;
 
         // Shapes 2 and 3: a collection somewhere on the run state.
-        var owners = new[] { run, Reflect.Get(run, "Rngs"), Reflect.Get(run, "RunRngs"), Reflect.Get(run, "Random") }
+        var owners = new[] { Reflect.Get(run, "Rng"), run, Reflect.Get(run, "Rngs"), Reflect.Get(run, "RunRngs"), Reflect.Get(run, "Random") }
                      .Where(o => o != null);
 
         foreach (var owner in owners)
@@ -316,16 +324,78 @@ internal static partial class GameBridge
 
     public static bool CanAdvanceRng => _rngRollMethod != null && _runRngEnumType != null;
 
+    // ---------------------------------------------------------- where we are now
+
+    private static object? Game =>
+        Reflect.Get(null, "Instance", Reflect.FindType("MegaCrit.Sts2.Core.Nodes.NGame", "NGame"));
+
+    /// <summary>The main menu scene is up. Assumed true where it cannot be read.</summary>
+    public static bool IsAtMainMenu()
+    {
+        var game = Game;
+        return game == null || Reflect.Get(game, "MainMenu") is Godot.Node menu && menu.IsNodeReady();
+    }
+
+    /// <summary>
+    /// The run's scene is up and its room entered. The run state alone is not
+    /// enough: the game sets it well before the scene loads.
+    /// </summary>
+    public static bool IsRunSceneReady()
+    {
+        var game = Game;
+        if (game == null) return true;
+        return Reflect.Get(game, "CurrentRunNode") != null
+            && Reflect.Get(RunManagerInstance, "IsChangingRooms") is not true
+            && Reflect.Get(RunState(), "CurrentRoom") != null;
+    }
+
+    /// <summary>True only while a fight is actually being played.</summary>
+    public static bool IsInCombat()
+    {
+        var type = Reflect.FindType("MegaCrit.Sts2.Core.Combat.CombatManager", "CombatManager");
+        var combat = Reflect.Get(null, "Instance", type);
+        return Reflect.Get(combat, "IsInProgress") is true
+            && Reflect.Get(combat, "IsOverOrEnding") is not true;
+    }
+
+    /// <summary>
+    /// False when this run is known to have no save behind it, where leaving
+    /// would lose the run rather than retry it.
+    /// </summary>
+    public static bool HasSaveToReturnTo()
+    {
+        if (Reflect.Get(RunManagerInstance, "ShouldSave") is false) return false;
+        if (IsMultiplayer()) return true;
+
+        var type = Reflect.FindType("MegaCrit.Sts2.Core.Saves.SaveManager", "SaveManager");
+        return Reflect.Get(Reflect.Get(null, "Instance", type), "HasRunSave") is not false;
+    }
+
+    private static void LogIfFaulted(object? task, string what)
+    {
+        if (task is System.Threading.Tasks.Task t)
+            t.ContinueWith(x => Log.Error($"{what} failed: {x.Exception?.GetBaseException().Message}"),
+                System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
+    }
+
     // ------------------------------------------------------- session transitions
 
     /// <summary>
     /// Save and return to the main menu -- the same action as the pause menu's
     /// own "Save and Quit". In combat this writes a save that resumes at the
     /// start of the encounter, which is exactly the behaviour Mulligan relies on.
-    /// VERIFY: the method behind the pause menu's Save and Quit button.
     /// </summary>
     public static bool SaveAndQuitToMenu()
     {
+        // v0.114.0: the pause menu's Save and Quit calls NGame.ReturnToMainMenu.
+        // It writes nothing: the save on disk is the one made on entering the room.
+        var game = Game;
+        if (game != null && Reflect.TryInvoke(game, null, out var task, "ReturnToMainMenu"))
+        {
+            LogIfFaulted(task, "ReturnToMainMenu");
+            return true;
+        }
+
         var rm = RunManagerInstance;
         if (Reflect.TryInvoke(rm, null, out _, "SaveAndQuit", "SaveAndExit", "SaveAndQuitToMenu", "ExitToMenu"))
             return true;
@@ -342,6 +412,32 @@ internal static partial class GameBridge
     /// <summary>Resume the solo run from its last autosave, i.e. the Continue button.</summary>
     public static bool ContinueSingleplayerRun()
     {
+        // v0.114.0: the main menu's own Continue handler.
+        var menu = Reflect.Get(Game, "MainMenu");
+        var handler = Reflect.FindMethod(menu?.GetType(), 1, "OnContinueButtonPressed");
+        if (menu != null && handler != null)
+        {
+            // With no readable save the handler opens an error popup underneath
+            // our fade, so find out first.
+            var save = Reflect.Get(menu, "_readRunSaveResult");
+            if (save == null || Reflect.Get(save, "Success") is false)
+            {
+                Log.Error("The main menu has no readable run save to continue.");
+                return false;
+            }
+
+            try
+            {
+                handler.Invoke(menu, new object?[] { null });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Continue failed: {ex.InnerException?.Message ?? ex.Message}");
+                return false;
+            }
+        }
+
         var rm = RunManagerInstance;
         if (Reflect.TryInvoke(rm, null, out _, "ContinueRun", "LoadRun", "ResumeRun", "Continue"))
             return true;

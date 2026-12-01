@@ -40,7 +40,9 @@ internal enum RetryPhase
 /// </summary>
 internal sealed class RetryCoordinator
 {
-    private const double LeaveTimeoutSeconds = 8.0;
+    private const double FadeTimeoutSeconds = 5.0;
+    private const double LeaveTimeoutSeconds = 20.0;
+    private const double MenuSettleSeconds = 0.25;
     private const double RejoinTimeoutSeconds = 45.0;
     private const double ClientRetryIntervalSeconds = 1.5;
 
@@ -48,6 +50,7 @@ internal sealed class RetryCoordinator
 
     private RetryPhase _phase = RetryPhase.Idle;
     private double _phaseElapsed;
+    private double _menuSettled;
     private double _nextClientAttempt;
 
     private RetryKind _kind;
@@ -102,16 +105,27 @@ internal sealed class RetryCoordinator
         {
             case RetryPhase.FadingOut:
                 if (_fade.IsOpaque) LeaveRun();
+                else if (_phaseElapsed > FadeTimeoutSeconds) Fail("the screen did not fade out");
                 break;
 
             case RetryPhase.LeavingRun:
-                if (!GameBridge.IsInRun()) { BeginReload(); break; }
+                // The run state goes away before the menu scene arrives, and
+                // Continue lives on the menu, so wait for both.
+                if (!GameBridge.IsInRun() && GameBridge.IsAtMainMenu())
+                {
+                    _menuSettled += delta;
+                    if (_menuSettled >= MenuSettleSeconds) { BeginReload(); break; }
+                }
                 if (_phaseElapsed > LeaveTimeoutSeconds)
                     Fail("the game did not return to the menu");
                 break;
 
             case RetryPhase.Rejoining:
-                if (GameBridge.IsInRun() && !GameBridge.IsGameLoading()) { Finish(); break; }
+                if (GameBridge.IsInRun() && GameBridge.IsRunSceneReady() && !GameBridge.IsGameLoading())
+                {
+                    Finish();
+                    break;
+                }
 
                 // Clients cannot rejoin until the host has finished re-hosting,
                 // so they keep trying rather than failing on the first attempt.
@@ -189,6 +203,13 @@ internal sealed class RetryCoordinator
         Enter(RetryPhase.FadingIn);
     }
 
+    /// <summary>Drop a transition in flight without reporting a failure.</summary>
+    public void Abort()
+    {
+        _fade.Reset();
+        Enter(RetryPhase.Idle);
+    }
+
     private void Fail(string reason)
     {
         Log.Error($"Retry failed: {reason}.");
@@ -205,5 +226,6 @@ internal sealed class RetryCoordinator
     {
         _phase = phase;
         _phaseElapsed = 0;
+        _menuSettled = 0;
     }
 }

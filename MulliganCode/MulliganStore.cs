@@ -61,7 +61,7 @@ internal static class MulliganStore
                 store.Register<MulliganSaveData>(
                     key: Key,
                     fileName: FileName,
-                    scope: STS2RitsuLib.SaveScope.Profile,
+                    scope: STS2RitsuLib.Utils.Persistence.SaveScope.Profile,
                     defaultFactory: () => new MulliganSaveData(),
                     autoCreateIfMissing: true);
             }
