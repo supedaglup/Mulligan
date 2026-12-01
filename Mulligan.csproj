@@ -46,8 +46,11 @@
     </Reference>
   </ItemGroup>
 
+  <!-- Floating minor: RitsuLib's API is still moving, and you want whatever is
+       current rather than a pin that drifts out of date. If a future version
+       breaks the build, pin an exact one here (e.g. Version="0.6.2"). -->
   <ItemGroup>
-    <PackageReference Include="STS2.RitsuLib" Version="*" />
+    <PackageReference Include="STS2.RitsuLib" Version="0.*" />
   </ItemGroup>
 
   <!-- Optional: compile-time access to the game's private members instead of
