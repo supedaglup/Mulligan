@@ -15,26 +15,36 @@ namespace Mulligan.Ui;
 /// It is NOT shown to the player who pressed the button -- pressing it is
 /// consent, and asking someone to confirm their own click is noise.
 /// </summary>
-internal sealed partial class VotePrompt : CanvasLayer
+/// <remarks>
+/// A plain class holding nodes, not a Node subclass: see <see cref="MulliganRunner"/>.
+/// </remarks>
+internal sealed class VotePrompt
 {
-    private PanelContainer _panel = null!;
-    private Label _title = null!;
-    private Label _body = null!;
-    private Label _status = null!;
-    private Button _accept = null!;
-    private Button _decline = null!;
+    public CanvasLayer Layer { get; }
+
+    private readonly PanelContainer _panel;
+    private readonly Label _title;
+    private readonly Label _body;
+    private readonly Label _status;
+    private readonly Button _accept;
+    private readonly Button _decline;
 
     private VoteSession? _session;
     private bool _open;
 
-    public override void _Ready()
+    public VotePrompt()
     {
-        Layer = 500;                                  // above the HUD, below the fade
-        ProcessMode = ProcessModeEnum.Always;         // the pause menu pauses the tree
+        Layer = new CanvasLayer
+        {
+            Name = "MulliganVotePrompt",
+            Layer = 500,                                    // above the HUD, below the fade
+            ProcessMode = Node.ProcessModeEnum.Always,      // the pause menu pauses the tree
+            Visible = false,
+        };
 
         var centre = new CenterContainer();
         centre.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        AddChild(centre);
+        Layer.AddChild(centre);
 
         _panel = new PanelContainer { CustomMinimumSize = new Vector2(460, 0) };
         centre.AddChild(_panel);
@@ -86,8 +96,6 @@ internal sealed partial class VotePrompt : CanvasLayer
 
         _accept.Pressed += () => Answer(true);
         _decline.Pressed += () => Answer(false);
-
-        Visible = false;
     }
 
     public void Bind(VoteSession session)
@@ -118,7 +126,7 @@ internal sealed partial class VotePrompt : CanvasLayer
         _decline.Disabled = false;
 
         _open = true;
-        Visible = true;
+        Layer.Visible = true;
         _accept.GrabFocus();                  // so a controller can answer
     }
 
@@ -156,10 +164,10 @@ internal sealed partial class VotePrompt : CanvasLayer
     private void Close()
     {
         _open = false;
-        Visible = false;
+        Layer.Visible = false;
     }
 
-    public override void _Process(double delta)
+    public void Tick()
     {
         if (!_open || _session == null) return;
 

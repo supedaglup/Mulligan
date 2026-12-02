@@ -35,7 +35,7 @@ internal static class PauseMenuPatch
     /// <summary>Names we have seen used for the pause menu's own Save and Quit entry.</summary>
     private static readonly string[] SaveAndQuitHints =
     {
-        "SaveAndQuit", "SaveQuit", "QuitButton", "ExitButton", "AbandonButton",
+        "SaveAndQuit", "SaveQuit", "QuitButton", "ExitButton", "AbandonButton", "Disconnect",
     };
 
     public static bool Install(Harmony harmony, Action<RetryKind> onPressed)
@@ -43,8 +43,10 @@ internal static class PauseMenuPatch
         if (_installed) return true;
         _onPressed = onPressed;
 
-        // VERIFY: the pause menu class. ILSpy: search sts2.dll for "PauseMenu".
-        var pauseMenuType = Reflect.FindType("PauseMenu", "Sts2.UI.PauseMenu", "PauseScreen");
+        // Confirmed v0.114.0: NPauseMenu.
+        var pauseMenuType = Reflect.FindType(
+            "MegaCrit.Sts2.Core.Nodes.Screens.PauseMenu.NPauseMenu", "NPauseMenu",
+            "PauseMenu", "Sts2.UI.PauseMenu", "PauseScreen");
         if (pauseMenuType == null)
         {
             Log.Error("Could not find the PauseMenu type; the buttons cannot be added. " +
@@ -52,14 +54,14 @@ internal static class PauseMenuPatch
             return false;
         }
 
-        // Patch whichever lifecycle hook exists. _Ready fires once when the menu
-        // is built; a show/open method fires each time it appears. We prefer the
-        // latter where available so the buttons can re-evaluate availability,
-        // and fall back to _Ready otherwise.
+        // Prefer a hook that fires each time the menu appears, so the buttons can
+        // re-evaluate availability, and fall back to _Ready. Confirmed v0.114.0:
+        // OnSubmenuOpened. Only methods the menu declares itself are eligible:
+        // Show() for instance is inherited from Godot's CanvasItem, and patching
+        // it would hook every control in the game.
         var target =
-            Reflect.FindMethod(pauseMenuType, 0, "Open", "Show", "OnOpen", "Display")
-            ?? Reflect.FindMethod(pauseMenuType, 0, "_Ready");
-
+            DeclaredHook(pauseMenuType, "OnSubmenuOpened", "Open", "Show", "OnOpen", "Display")
+            ?? DeclaredHook(pauseMenuType, "_Ready");
         if (target == null)
         {
             Log.Error($"Found {pauseMenuType.Name} but no _Ready/Open method to patch.");
@@ -83,6 +85,10 @@ internal static class PauseMenuPatch
         }
     }
 
+    private static MethodInfo? DeclaredHook(Type type, params string[] names) =>
+        names.Select(n => Reflect.FindMethod(type, 0, n))
+             .FirstOrDefault(m => m != null && m.DeclaringType == type);
+
     /// <summary>Harmony postfix. __instance is the pause menu.</summary>
     private static void AfterMenuShown(object __instance)
     {
@@ -100,7 +106,8 @@ internal static class PauseMenuPatch
 
     private static void Decorate(Node menu)
     {
-        var container = FindButtonContainer(menu);
+        // Confirmed v0.114.0: %ButtonContainer. The search covers other versions.
+        var container = menu.GetNodeOrNull<Control>("%ButtonContainer") ?? FindButtonContainer(menu);
 
         if (container == null)
         {
@@ -108,78 +115,63 @@ internal static class PauseMenuPatch
             return;
         }
 
-        // Already present: just refresh whether they are usable right now.
         // The probe must be container-relative -- our buttons are children of
         // the container, not of the menu root, so searching from the root would
         // always miss and we would append another pair on every menu open.
-        var alreadyThere = container.GetNodeOrNull<Button>("MulliganSaveScum") != null
-                        || container.GetNodeOrNull<Button>("MulliganMulligan") != null;
+        var alreadyThere = container.GetNodeOrNull<Control>(SaveScumName) != null
+                        || container.GetNodeOrNull<Control>(MulliganName) != null;
 
-        if (alreadyThere)
+        if (!alreadyThere)
         {
-            RefreshAvailability(container);
-            return;
+            var template = PickTemplate(container);
+            if (template == null)
+            {
+                Log.Warn("No template button to clone in the pause menu.");
+                return;
+            }
+
+            var insertAt = PreferredIndex(container);
+
+            if (MulliganConfig.EnableSaveScum)
+                Insert(container, template, SaveScumName, insertAt++,
+                    Loc.T("mulligan.button.savescum"), () => _onPressed?.Invoke(RetryKind.SaveScum));
+
+            if (MulliganConfig.EnableMulligan)
+                Insert(container, template, MulliganName, insertAt,
+                    Loc.T("mulligan.button.mulligan"), () => _onPressed?.Invoke(RetryKind.Mulligan));
+
+            Log.Info("Pause menu buttons added.");
         }
 
-        var template = PickTemplate(container);
-        if (template == null)
-        {
-            Log.Warn("No template button to clone in the pause menu.");
-            return;
-        }
-
-        var insertAt = PreferredIndex(container);
-
-        if (MulliganConfig.EnableSaveScum)
-        {
-            var b = Clone(template, "MulliganSaveScum",
-                Loc.T("mulligan.button.savescum"),
-                Loc.T("mulligan.tip.savescum"),
-                () => _onPressed?.Invoke(RetryKind.SaveScum));
-            container.AddChild(b);
-            container.MoveChild(b, insertAt++);
-        }
-
-        if (MulliganConfig.EnableMulligan)
-        {
-            var b = Clone(template, "MulliganMulligan",
-                Loc.T("mulligan.button.mulligan"),
-                Loc.T("mulligan.tip.mulligan"),
-                () => _onPressed?.Invoke(RetryKind.Mulligan));
-            container.AddChild(b);
-            container.MoveChild(b, insertAt++);
-        }
-
-        RelinkFocus(container);
         RefreshAvailability(container);
+        RelinkFocus(container);
     }
 
     // ------------------------------------------------------------------ helpers
 
+    private const string SaveScumName = "MulliganSaveScum";
+    private const string MulliganName = "MulliganMulligan";
+    private const string ReleasedSignal = "Released";
+
     /// <summary>
-    /// The container holding the menu's buttons: whichever box container has the
-    /// most direct Button children.
+    /// The game's own buttons are Controls with a Released signal, not Godot
+    /// Buttons (NClickableControl on v0.114.0). Both kinds are accepted.
     /// </summary>
-    private static Container? FindButtonContainer(Node root)
-    {
-        Container? best = null;
-        var bestCount = 0;
+    private static bool IsMenuButton(Node node) =>
+        node is Button || node is Control && node.HasSignal(ReleasedSignal);
 
-        foreach (var node in Walk(root))
-        {
-            if (node is not Container c) continue;
-            if (c is not BoxContainer && c is not GridContainer) continue;
+    private static List<Control> MenuButtons(Node container) =>
+        container.GetChildren().Where(IsMenuButton).OfType<Control>().ToList();
 
-            var count = c.GetChildren().OfType<Button>().Count();
-            if (count > bestCount)
-            {
-                bestCount = count;
-                best = c;
-            }
-        }
-
-        return bestCount >= 1 ? best : null;
-    }
+    /// <summary>The box or grid with the most direct menu-button children.</summary>
+    private static Container? FindButtonContainer(Node root) =>
+        Walk(root).OfType<Container>()
+                  .Where(c => c is BoxContainer or GridContainer)
+                  .Select(c => (Box: c, Count: MenuButtons(c).Count))
+                  .Where(x => x.Count > 0)
+                  .OrderByDescending(x => x.Count)
+                  .Select(x => x.Box)
+                  .FirstOrDefault();
 
     private static IEnumerable<Node> Walk(Node root)
     {
@@ -190,23 +182,34 @@ internal static class PauseMenuPatch
         }
     }
 
-    private static Button? PickTemplate(Container container) =>
-        container.GetChildren().OfType<Button>().FirstOrDefault(b => !b.Name.ToString().StartsWith("Mulligan"));
+    /// <summary>
+    /// Settings by preference: it is always visible and enabled, and a clone
+    /// inherits its template's greyed-out look and focus mode.
+    /// </summary>
+    private static Control? PickTemplate(Control container)
+    {
+        var buttons = MenuButtons(container)
+            .Where(b => !b.Name.ToString().StartsWith("Mulligan", StringComparison.Ordinal)).ToList();
+
+        return buttons.FirstOrDefault(b => b.Name.ToString() == "Settings")
+            ?? buttons.FirstOrDefault(b => b.Visible)
+            ?? buttons.FirstOrDefault();
+    }
 
     /// <summary>
     /// Put our buttons just above Save and Quit when we can identify it, which
     /// groups all the "leave this encounter" actions together. Otherwise append.
     /// </summary>
-    private static int PreferredIndex(Container container)
+    private static int PreferredIndex(Control container)
     {
         var children = container.GetChildren().ToList();
 
         for (var i = 0; i < children.Count; i++)
         {
-            if (children[i] is not Button b) continue;
+            if (!IsMenuButton(children[i])) continue;
 
-            var name = b.Name.ToString();
-            var text = b.Text ?? string.Empty;
+            var name = children[i].Name.ToString();
+            var text = (children[i] as Button)?.Text ?? string.Empty;
 
             if (SaveAndQuitHints.Any(h => name.Contains(h, StringComparison.OrdinalIgnoreCase)) ||
                 text.Contains("Save", StringComparison.OrdinalIgnoreCase) &&
@@ -219,35 +222,72 @@ internal static class PauseMenuPatch
         return children.Count;
     }
 
-    private static Button Clone(Button template, string name, string text, string tooltip, Action onPressed)
+    private static void Insert(
+        Control container, Control template, string name, int index, string text, Action onPressed)
     {
-        // Duplicate carries the theme, font, min size and stylebox overrides,
-        // which is the whole reason for cloning rather than building a button.
-        //
         // Node.Duplicate's default flags INCLUDE Signals, which would copy the
-        // template's own Pressed handler onto our button -- clicking "Mulligan"
-        // would also trigger whatever the cloned button did. Passing Scripts
-        // only avoids that at the source instead of disconnecting afterwards.
-        var button = (Button)template.Duplicate((int)Node.DuplicateFlags.Scripts);
+        // template's own handler onto our button -- clicking "Mulligan" would
+        // also open Settings. Scripts only avoids that at the source.
+        var button = (Control)template.Duplicate((int)Node.DuplicateFlags.Scripts);
         button.Name = name;
-        button.Text = text;
-        button.TooltipText = tooltip;
         button.Visible = true;
-        button.Disabled = false;
-        button.Pressed += onPressed;
-        return button;
+        button.Modulate = Colors.White;
+
+        // The hover glow is drawn with the image's material. A duplicate shares
+        // it, so without its own copy, hovering us would light up the template.
+        if (button.GetNodeOrNull<CanvasItem>("ButtonImage") is { Material: { } material } image)
+            image.Material = (Material)material.Duplicate();
+
+        container.AddChild(button);
+        container.MoveChild(button, index);
+
+        SetText(button, text);
+        // Again once the container has sized it, so auto-sized text fits.
+        Callable.From(() => { if (GodotObject.IsInstanceValid(button)) SetText(button, text); }).CallDeferred();
+
+        if (button is Button plain) plain.Pressed += onPressed;
+        else button.Connect(ReleasedSignal, Callable.From<GodotObject>(_ => onPressed()));
+    }
+
+    private static void SetText(Control button, string text)
+    {
+        if (button is Button plain)
+        {
+            plain.Text = text;
+            return;
+        }
+
+        var label = button.GetNodeOrNull<Label>("Label") ?? Walk(button).OfType<Label>().FirstOrDefault();
+        if (label == null)
+        {
+            Log.Warn($"{button.Name} has no label to set.");
+            return;
+        }
+
+        var autoSize = Reflect.FindMethod(label.GetType(), 1, "SetTextAutoSize");
+        if (autoSize != null) autoSize.Invoke(label, new object?[] { text });
+        else label.Text = text;
+    }
+
+    private static void SetEnabled(Control button, bool enabled)
+    {
+        if (button is Button plain)
+        {
+            plain.Disabled = !enabled;
+            return;
+        }
+
+        if (!Reflect.TryInvoke(button, null, out _, enabled ? "Enable" : "Disable"))
+            Log.Warn($"Could not {(enabled ? "enable" : "disable")} {button.Name}.");
     }
 
     /// <summary>
     /// Rebuild top/bottom focus neighbours down the column so a controller walks
     /// the menu in visual order, including the entries we inserted.
     /// </summary>
-    private static void RelinkFocus(Container container)
+    private static void RelinkFocus(Control container)
     {
-        var buttons = container.GetChildren()
-                               .OfType<Button>()
-                               .Where(b => b.Visible)
-                               .ToList();
+        var buttons = MenuButtons(container).Where(b => b.Visible).ToList();
 
         if (buttons.Count < 2) return;
 
@@ -275,15 +315,15 @@ internal static class PauseMenuPatch
     /// tooltip. Showing a disabled button with a reason is friendlier than
     /// hiding it and leaving them wondering whether the mod loaded.
     /// </summary>
-    private static void RefreshAvailability(Container container)
+    private static void RefreshAvailability(Control container)
     {
-        var saveScum = container.GetNodeOrNull<Button>("MulliganSaveScum");
-        var mulligan = container.GetNodeOrNull<Button>("MulliganMulligan");
+        var saveScum = container.GetNodeOrNull<Control>(SaveScumName);
+        var mulligan = container.GetNodeOrNull<Control>(MulliganName);
 
         if (saveScum != null)
         {
             var ok = RetryPolicy.CanRetryNow(out var why);
-            saveScum.Disabled = !ok;
+            SetEnabled(saveScum, ok);
             saveScum.TooltipText = ok
                 ? Loc.T("mulligan.tip.savescum")
                 : Loc.T("mulligan.tip.unavailable", why);
@@ -292,7 +332,7 @@ internal static class PauseMenuPatch
         if (mulligan != null)
         {
             var ok = RetryPolicy.CanMulliganNow(out var why);
-            mulligan.Disabled = !ok;
+            SetEnabled(mulligan, ok);
 
             if (!ok)
             {

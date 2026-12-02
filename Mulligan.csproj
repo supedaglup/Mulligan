@@ -1,47 +1,56 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- A plain class library. Mulligan ships no assets, so it needs no Godot
-       project, no .pck and no MegaDot install -- just the .NET SDK and three
+       project, no .pck and no MegaDot install, just the .NET SDK and three
        DLLs taken from your Slay the Spire 2 folder. -->
 
   <PropertyGroup>
-    <!-- Must match what the game's assemblies target. If you get assembly
-         version warnings, try net9.0. -->
-    <TargetFramework>net8.0</TargetFramework>
+    <!-- The game runs on .NET 9 (see sts2.runtimeconfig.json in its data
+         folder) and RitsuLib ships net9.0 only. Confirmed on v0.114.0. -->
+    <TargetFramework>net9.0</TargetFramework>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <AssemblyName>Mulligan</AssemblyName>
     <RootNamespace>Mulligan</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.1.3</Version>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <!-- The game already has every dependency loaded; shipping copies of them
          into the mods folder causes assembly conflicts. -->
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Keep the build machine's folder names out of the DLL players download. -->
+    <PathMap>$(MSBuildProjectDirectory)=/_/Mulligan</PathMap>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+  </PropertyGroup>
+
+  <!-- The managed DLLs sit in a data folder beside the exe, not next to it. -->
+  <PropertyGroup>
+    <Sts2DataDir Condition="'$(Sts2DataDir)' == '' And Exists('$(Sts2Path)\data_sts2_windows_x86_64\sts2.dll')">$(Sts2Path)\data_sts2_windows_x86_64</Sts2DataDir>
+    <Sts2DataDir Condition="'$(Sts2DataDir)' == ''">$(Sts2Path)</Sts2DataDir>
   </PropertyGroup>
 
   <!-- Fail early and legibly rather than with a wall of missing-reference errors. -->
   <Target Name="MulliganCheckPaths" BeforeTargets="BeforeBuild">
     <Error Condition="'$(Sts2Path)' == ''"
            Text="Could not find your Slay the Spire 2 install. Open Directory.Build.props, uncomment the Sts2Path line, and set it to the folder that contains SlayTheSpire2.exe." />
-    <Error Condition="!Exists('$(Sts2Path)\sts2.dll')"
-           Text="Sts2Path is '$(Sts2Path)' but sts2.dll is not in it. Point Sts2Path at the folder that contains SlayTheSpire2.exe." />
+    <Error Condition="!Exists('$(Sts2DataDir)\sts2.dll')"
+           Text="Sts2Path is '$(Sts2Path)' but sts2.dll is not in it or in its data_sts2_windows_x86_64 folder. Point Sts2Path at the folder that contains SlayTheSpire2.exe." />
   </Target>
 
   <!-- References straight out of the game install. Private=false keeps them out
        of our output: the game supplies them at runtime. -->
   <ItemGroup>
     <Reference Include="sts2">
-      <HintPath>$(Sts2Path)\sts2.dll</HintPath>
+      <HintPath>$(Sts2DataDir)\sts2.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="GodotSharp">
-      <HintPath>$(Sts2Path)\GodotSharp.dll</HintPath>
+      <HintPath>$(Sts2DataDir)\GodotSharp.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="0Harmony">
-      <HintPath>$(Sts2Path)\0Harmony.dll</HintPath>
+      <HintPath>$(Sts2DataDir)\0Harmony.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

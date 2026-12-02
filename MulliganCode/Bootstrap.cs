@@ -36,7 +36,7 @@ internal static class Bootstrap
         }
         _started = true;
 
-        Log.Info($"Mulligan v0.1.0 starting (via {via}).");
+        Log.Info($"Mulligan {Entry.Version} starting (via {via}).");
         Log.Verbose = MulliganConfig.VerboseLogging;
 
         try
@@ -52,6 +52,9 @@ internal static class Bootstrap
 
             Harmony = new Harmony("com.mulligan.sts2");
             PauseMenuPatch.Install(Harmony, OnButtonPressed);
+            TransitionPatch.Install(Harmony);
+            VersionLabelPatch.Install(Harmony);
+            LobbyMessageCompat.Install(Harmony);
 
             Lifecycle.Subscribe();
 
@@ -69,6 +72,8 @@ internal static class Bootstrap
     /// </summary>
     private static void OnButtonPressed(RetryKind kind)
     {
+        TryAttachRunner();
+
         var allowed = kind == RetryKind.Mulligan
             ? RetryPolicy.CanMulliganNow(out var why)
             : RetryPolicy.CanRetryNow(out why);
@@ -99,9 +104,7 @@ internal static class Bootstrap
 
         try
         {
-            var runner = new MulliganRunner(Session);
-            // Deferred so we never mutate the tree while it is being built.
-            root.CallDeferred(Node.MethodName.AddChild, runner);
+            new MulliganRunner(Session).Attach(tree!);
             _runnerAttached = true;
             Log.Info("Runner attached.");
         }

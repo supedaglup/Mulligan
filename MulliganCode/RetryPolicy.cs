@@ -30,6 +30,18 @@ internal static class RetryPolicy
             return false;
         }
 
+        if (!GameBridge.IsInCombat())
+        {
+            reason = "you are not in a fight";
+            return false;
+        }
+
+        if (!GameBridge.HasSaveToReturnTo())
+        {
+            reason = "this run has no save to return to";
+            return false;
+        }
+
         var kind = GameBridge.NetKindNow();
 
         if (kind == NetKind.Replay)

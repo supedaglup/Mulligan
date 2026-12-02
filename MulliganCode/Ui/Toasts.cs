@@ -30,8 +30,16 @@ internal static class Toasts
     {
         try
         {
-            // VERIFY: RitsuLib lists a toast helper among its presentation
-            // utilities. Name candidates are tried in order.
+            // Confirmed RitsuLib 0.6.16: RitsuToastService.ShowInfo(text, title, onClick).
+            // The older guesses stay as fallbacks, tried in order.
+            var service = Reflect.FindType("STS2RitsuLib.Ui.Toast.RitsuToastService");
+            var showInfo = Reflect.FindMethod(service, 3, "ShowInfo");
+            if (showInfo != null)
+            {
+                showInfo.Invoke(null, new object?[] { message, "Mulligan", null });
+                return true;
+            }
+
             var type = Reflect.FindType(
                 "RitsuLibToast", "STS2RitsuLib.RitsuLibToast",
                 "RitsuLibToasts", "ToastManager");
