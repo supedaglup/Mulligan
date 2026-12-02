@@ -42,6 +42,7 @@ MulliganCode/
   GameBridge.cs          >>> ALL game-internal reflection lives here <<<
   GameBridge.Players.cs  co-op roster resolution
   GameBridge.Coop.cs     re-hosting, rejoining and readying up
+  LobbyMessageCompat.cs  stops RitsuLib's patch hiding other mods' begin-run data
   Reflect.cs             tolerant reflection helpers
   RetryPolicy.cs         the single gate on whether a retry is allowed now
   RetryCoordinator.cs    phase machine: fade, Save and Quit, reload, fade back
@@ -55,7 +56,9 @@ MulliganCode/
   Net/VoteTransport.cs   RitsuLib Sidecar plumbing
   Ui/PauseMenuPatch.cs   clones menu buttons, relinks controller focus
   Ui/VotePrompt.cs       the consent prompt
-  Ui/FadeOverlay.cs      fade to black
+  Ui/FadeOverlay.cs      fade to black and the progress bar
+  Ui/VersionLabelPatch.cs adds our version to the main menu's mod list
+  Ui/TransitionPatch.cs  shortens the game's own hidden fade during a retry
   Ui/Loc.cs              strings, in code (English + Simplified Chinese)
   Ui/Toasts.cs           brief notifications
 ```

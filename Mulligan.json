@@ -3,7 +3,7 @@
   "name": "Mulligan",
   "author": "supedaglup",
   "description": "Adds 'Save Scum' and 'Mulligan' buttons to the pause menu to retry the current encounter without quitting the game. Save Scum replays the encounter exactly; Mulligan re-rolls the seeded RNG so you are not locked into an impossible fight. In co-op every player must agree before the retry happens.",
-  "version": "v0.1.0",
+  "version": "v0.1.3",
   "has_pck": false,
   "has_dll": true,
   "affects_gameplay": true,

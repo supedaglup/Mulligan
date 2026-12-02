@@ -20,6 +20,9 @@ internal sealed class MulliganRunner
 {
     internal static MulliganRunner? Current { get; private set; }
 
+    /// <summary>A retry is being carried out right now.</summary>
+    internal bool Retrying => _coordinator.Busy;
+
     private readonly VoteSession _session;
     private readonly FadeOverlay _fade = new();
     private readonly VotePrompt _prompt = new();

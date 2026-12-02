@@ -5,6 +5,9 @@ using System.Threading.Tasks;
 
 namespace Mulligan;
 
+/// <summary>The co-op load lobby: whether it is up, and how many players are back.</summary>
+internal readonly record struct LobbyStatus(bool Open, int Present, int Expected);
+
 /// <summary>
 /// The co-op round trip: the host re-hosts the save, clients rejoin, everyone
 /// readies up. Names confirmed on v0.114.0 (worksheet rows 11 and 12).
@@ -51,7 +54,13 @@ internal static partial class GameBridge
         var menu = Reflect.Get(Game, "MainMenu");
         if (menu == null) return false;
 
-        if (_joinTask is { IsCompleted: false } || LoadLobby(out _) != null || IsInRun()) return true;
+        if (IsJoining || LoadLobby(out _) != null || IsInRun()) return true;
+
+        // Wait for the host's new lobby rather than failing against its absence:
+        // every failed attempt raises an error popup.
+        if (!HasOpenLobby(hostNetId)) return true;
+
+        Log.Info("The host's lobby is open; joining.");
 
         var initType = Reflect.FindType(
             "MegaCrit.Sts2.Core.Multiplayer.Connection.SteamClientConnectionInitializer",
@@ -95,6 +104,63 @@ internal static partial class GameBridge
 
         Log.Info("In the lobby; readying up.");
         InvokeWith(screen, "OnEmbarkPressed", new object?[] { null }, out _);
+    }
+
+    /// <summary>The load lobby as it stands now.</summary>
+    public static LobbyStatus ReadLobby()
+    {
+        var lobby = LoadLobby(out _);
+        return lobby == null
+            ? default
+            : new LobbyStatus(true,
+                Count(Reflect.Get(lobby, "Players")),
+                Count(Reflect.Get(Reflect.Get(lobby, "Run"), "Players")));
+    }
+
+    /// <summary>A join attempt is under way.</summary>
+    public static bool IsJoining => _joinTask is { IsCompleted: false };
+
+    /// <summary>Host only: clients still connected, or -1 if that cannot be read.</summary>
+    public static int ConnectedClientCount()
+    {
+        var peers = Reflect.Get(NetService, "ConnectedPeers");
+        return peers == null ? -1 : Count(peers);
+    }
+
+    /// <summary>
+    /// False when the re-opened host is known to have no Steam listen socket, so
+    /// nobody could ever connect. Anything unreadable counts as fine.
+    /// </summary>
+    public static bool HostIsListening()
+    {
+        var netHost = Reflect.Get(Reflect.Get(LoadLobby(out _), "NetService"), "_netHost");
+        var handle = Reflect.Get(Reflect.Get(netHost, "_socket"), "m_HSteamListenSocket");
+        return handle is not 0u;
+    }
+
+    /// <summary>
+    /// Whether the game's own Join Friends list would show this host right now.
+    /// True if that cannot be read, so that we try rather than wait forever.
+    /// </summary>
+    private static bool HasOpenLobby(ulong hostNetId)
+    {
+        try
+        {
+            var util = Reflect.FindType("MegaCrit.Sts2.Core.Platform.PlatformUtil", "PlatformUtil");
+            var method = Reflect.FindMethod(util, 1, "GetFriendsWithOpenLobbies");
+            if (method == null) return true;
+
+            var steam = Enum.Parse(method.GetParameters()[0].ParameterType, "Steam");
+            if (method.Invoke(null, new[] { steam }) is not Task { IsCompletedSuccessfully: true } task) return true;
+
+            return Reflect.Get(task, "Result") is not IEnumerable ids
+                || ids.Cast<object>().Any(id => id is ulong u && u == hostNetId);
+        }
+        catch (Exception ex)
+        {
+            Log.Debug($"reading open lobbies failed: {ex.Message}");
+            return true;
+        }
     }
 
     // ------------------------------------------------------------------ helpers

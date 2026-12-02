@@ -239,8 +239,9 @@ internal sealed class VoteSession
         State = VoteState.Committed;
         var commit = new VoteCommit(Wire.ProtocolVersion, VoteId, Kind, _salt, GameBridge.LocalNetId());
         VoteTransport.BroadcastCommit(commit);
-        ApplyCommit(commit);
+        // Before applying: that resets VoteId.
         Log.Info($"Vote {VoteId} approved unanimously.");
+        ApplyCommit(commit);
     }
 
     private void CloseAsHost(VoteOutcome outcome, ulong by)

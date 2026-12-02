@@ -21,6 +21,10 @@ public static class Entry
 {
     public const string ModId = "Mulligan";
 
+    /// <summary>This build, e.g. "v0.1.3". Set by Version in Mulligan.csproj.</summary>
+    public static string Version { get; } =
+        "v" + (typeof(Entry).Assembly.GetName().Version?.ToString(3) ?? "?");
+
     public static void Init()
     {
         Bootstrap.Start("Entry.Init");

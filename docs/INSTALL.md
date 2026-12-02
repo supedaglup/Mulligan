@@ -32,6 +32,8 @@ Every player in the lobby does all of this.
 - Everyone needs the **same Mulligan zip**, the same RitsuLib version, and the
   same other mods in the same order. The game refuses to connect players whose
   mods differ.
+- To check the Mulligan version, hover over the loaded-mods text in the corner of
+  the main menu. It shows as `Mulligan v0.1.3`.
 - Everyone should be **Steam friends with the host**. Rejoining uses the same
   route as the game's Join Friends screen.
 
@@ -45,7 +47,8 @@ declines, or 30 seconds pass, nothing happens. If everyone agrees:
 3. The host reloads the saved run and the others rejoin on their own.
 4. The fight starts again once everybody is back.
 
-Please leave the keyboard and mouse alone while the screen is black. If it
+The dark screen shows a progress bar and says which step it is on. Please leave
+the keyboard and mouse alone until it clears. If it
 cannot finish within about 90 seconds, the screen comes back with a message. Then
 recover by hand: the host picks **Multiplayer**, then **Load**, and everyone else
 picks **Multiplayer**, then **Join**.
