@@ -8,21 +8,19 @@ without closing the game; in co-op the retry needs every player's agreement.
 | **Save Scum** | Replays the encounter exactly. Same seed, same draws. |
 | **Mulligan** | Replays it with the combat RNG re-rolled, for an encounter that was unwinnable rather than misplayed. |
 
-## Who you are working with
+## Working on this repo
 
-Windows 10, VS Code, **beginner, and does not want terminal steps.** So:
-
-- Run builds and git operations yourself with your own tools. Do not hand over a
-  command to paste.
-- When something must happen in an app, give GUI directions — menus, buttons,
+- Run builds and git operations yourself rather than handing over commands.
+- When something must happen in an app, give GUI directions: menus, buttons,
   keystrokes.
 - Explain plainly. Say what a thing does before naming it.
 
 ## State of play
 
 Solo works and has been tested in game on v0.114.0 with RitsuLib 0.6.16: Save
-Scum, Mulligan, and the greyed-out buttons outside a fight. **Co-op has never
-been run.** It is written against the decompiled game (`GameBridge.Coop.cs`).
+Scum, Mulligan, and the greyed-out buttons outside a fight. **A co-op retry has
+not yet completed in a real session.** It is written against the decompiled game
+(`GameBridge.Coop.cs`). Each player's log records how long every step took.
 
 Save Scum always returns to the original fight, even after a Mulligan. That is
 deliberate: do not save the run after a re-roll.

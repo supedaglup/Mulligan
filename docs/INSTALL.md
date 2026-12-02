@@ -7,6 +7,9 @@ You need Windows, Slay the Spire 2 **v0.114.0**, and RitsuLib.
 
 ## Install
 
+The easiest way is the Steam Workshop: subscribe to Mulligan and Steam offers
+RitsuLib too. The steps below are for installing a test build by hand.
+
 Every player in the lobby does all of this.
 
 1. **Close the game.**
